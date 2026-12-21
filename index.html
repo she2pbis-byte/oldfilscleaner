@@ -1,1 +1,682 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AutoClean — Очистка старых файлов</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        /* Smooth custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 9999px;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased min-h-screen flex flex-col">
 
+    <!-- Top App Bar -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-primary-600 text-white flex items-center justify-center shadow-sm">
+                <i class="ph ph-broom text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-base font-bold leading-tight">AutoClean</h1>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400" id="envBadge">Режим предпросмотра</p>
+            </div>
+        </div>
+        <button id="themeToggle" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 active:scale-95 transition" aria-label="Сменить тему">
+            <i class="ph ph-moon text-lg dark:hidden"></i>
+            <i class="ph ph-sun text-lg hidden dark:inline"></i>
+        </button>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 w-full max-w-lg mx-auto p-4 pb-28 space-y-5">
+
+        <!-- Status / Summary Card -->
+        <section class="bg-gradient-to-br from-primary-600 to-indigo-700 text-white rounded-3xl p-5 shadow-lg shadow-primary-600/20">
+            <div class="flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-medium text-indigo-100 uppercase tracking-wider">Готово к очистке</p>
+                    <h2 class="text-3xl font-bold mt-1" id="totalSizeDisplay">0 МБ</h2>
+                    <p class="text-xs text-indigo-100 mt-1" id="totalFilesDisplay">0 устаревших файлов</p>
+                </div>
+                <button id="scanBtn" class="bg-white/20 hover:bg-white/30 active:scale-95 transition text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm">
+                    <i class="ph ph-arrows-clockwise text-base" id="scanIcon"></i>
+                    Сканировать
+                </button>
+            </div>
+
+            <!-- Auto-run toggle -->
+            <div class="mt-4 pt-4 border-t border-white/15 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="ph ph-clock-countdown text-lg text-indigo-200"></i>
+                    <span class="text-xs font-medium">Автоочистка при запуске</span>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="autoCleanToggle" class="sr-only peer">
+                    <div class="w-10 h-5 bg-white/25 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-400"></div>
+                </label>
+            </div>
+        </section>
+
+        <!-- Retention Period Selector -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold flex items-center gap-2">
+                    <i class="ph ph-calendar-x text-primary-600 text-lg"></i>
+                    Удалять файлы старше
+                </h3>
+                <span class="text-sm font-bold text-primary-600 dark:text-primary-400" id="ageLabel">30 дней</span>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <input type="number" id="ageValue" min="1" max="3650" value="30"
+                    class="w-24 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500">
+                <select id="ageUnit"
+                    class="flex-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary-500">
+                    <option value="days" selected>Дней</option>
+                    <option value="hours">Часов</option>
+                    <option value="minutes">Минут (тест)</option>
+                </select>
+            </div>
+
+            <!-- Quick Presets -->
+            <div class="flex flex-wrap gap-2 pt-1">
+                <button data-val="7" data-unit="days" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-primary-50 hover:text-primary-600 transition">7 дн.</button>
+                <button data-val="14" data-unit="days" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-primary-50 hover:text-primary-600 transition">14 дн.</button>
+                <button data-val="30" data-unit="days" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 transition">30 дн.</button>
+                <button data-val="90" data-unit="days" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-primary-50 hover:text-primary-600 transition">3 мес.</button>
+            </div>
+        </section>
+
+        <!-- Selected Folders -->
+        <section class="space-y-2.5">
+            <div class="flex items-center justify-between px-1">
+                <h3 class="text-sm font-semibold flex items-center gap-2">
+                    <i class="ph ph-folders text-primary-600 text-lg"></i>
+                    Выбранные папки
+                </h3>
+                <button id="addFolderBtn" class="text-xs font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1 py-1 px-2 rounded-lg active:bg-primary-50 dark:active:bg-slate-800">
+                    <i class="ph ph-plus-circle text-base"></i>
+                    Добавить
+                </button>
+            </div>
+
+            <div id="foldersList" class="space-y-2">
+                <!-- Rendered via JS -->
+            </div>
+        </section>
+
+        <!-- Activity Log -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold flex items-center gap-2">
+                    <i class="ph ph-list-bullets text-slate-500 text-lg"></i>
+                    Журнал операций
+                </h3>
+                <button id="clearLogBtn" class="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">Очистить</button>
+            </div>
+            <div id="logContainer" class="max-h-36 overflow-y-auto space-y-1.5 text-xs text-slate-600 dark:text-slate-400 font-mono">
+                <!-- Logs rendered via JS -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Bottom Fixed Action Bar -->
+    <div class="fixed bottom-0 inset-x-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 p-4">
+        <div class="max-w-lg mx-auto">
+            <button id="cleanNowBtn" class="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] transition text-white font-semibold text-sm shadow-lg shadow-rose-600/25 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                <i class="ph ph-trash text-lg"></i>
+                Очистить устаревшие файлы
+            </button>
+        </div>
+    </div>
+
+    <!-- Custom Modal: Add Folder -->
+    <div id="addFolderModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+        <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-fade-in">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold">Добавить папку</h3>
+                <button id="closeFolderModal" class="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+                    <i class="ph ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="text-xs font-medium text-slate-500 dark:text-slate-400">Путь к папке на Android</label>
+                    <input type="text" id="newFolderPath" placeholder="/storage/emulated/0/Download"
+                        class="mt-1 w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500">
+                </div>
+                <div>
+                    <label class="text-xs font-medium text-slate-500 dark:text-slate-400">Название (необязательно)</label>
+                    <input type="text" id="newFolderName" placeholder="Например: Загрузки"
+                        class="mt-1 w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500">
+                </div>
+
+                <!-- Quick Android Paths -->
+                <div class="space-y-1.5">
+                    <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Популярные папки</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" class="quick-path px-2.5 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600" data-name="Загрузки" data-path="/storage/emulated/0/Download">Download</button>
+                        <button type="button" class="quick-path px-2.5 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600" data-name="Скриншоты" data-path="/storage/emulated/0/Pictures/Screenshots">Screenshots</button>
+                        <button type="button" class="quick-path px-2.5 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600" data-name="Telegram" data-path="/storage/emulated/0/Android/data/org.telegram.messenger/files/Telegram">Telegram</button>
+                        <button type="button" class="quick-path px-2.5 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 hover:text-primary-600" data-name="WhatsApp Media" data-path="/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media">WhatsApp</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5 pt-2">
+                <button id="nativePickBtn" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5">
+                    <i class="ph ph-folder-open text-base"></i>
+                    Обзор
+                </button>
+                <button id="saveFolderBtn" class="flex-1 py-2.5 rounded-xl bg-primary-600 text-white text-xs font-semibold">
+                    Сохранить
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Modal: Confirm Cleanup (replaces confirm()) -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 space-y-4 animate-fade-in">
+            <div class="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-900/30 text-rose-600 flex items-center justify-center mx-auto">
+                <i class="ph ph-warning-circle text-2xl"></i>
+            </div>
+            <div class="text-center space-y-1">
+                <h3 class="text-base font-bold">Удалить файлы?</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400" id="confirmText">
+                    Выбранные файлы будут удалены без возможности восстановления.
+                </p>
+            </div>
+            <div class="flex gap-2.5">
+                <button id="cancelCleanBtn" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold">Отмена</button>
+                <button id="confirmCleanBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold">Удалить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium px-4 py-2.5 rounded-full shadow-xl transition">
+    </div>
+
+    <script>
+        // ============================================================
+        // State & Storage Management
+        // ============================================================
+        const STORAGE_KEY = 'autoclean_android_config_v1';
+
+        const DEFAULT_STATE = {
+            ageValue: 30,
+            ageUnit: 'days', // 'days' | 'hours' | 'minutes'
+            autoClean: false,
+            theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+            folders: [
+                {
+                    id: 'f1',
+                    name: 'Загрузки (Download)',
+                    path: '/storage/emulated/0/Download',
+                    enabled: true,
+                    oldFilesCount: 12,
+                    oldSizeMb: 148.5
+                },
+                {
+                    id: 'f2',
+                    name: 'Скриншоты',
+                    path: '/storage/emulated/0/Pictures/Screenshots',
+                    enabled: true,
+                    oldFilesCount: 28,
+                    oldSizeMb: 42.1
+                }
+            ],
+            logs: [
+                { time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), msg: 'Приложение готово к работе' }
+            ]
+        };
+
+        let state = loadState();
+        const isNativeCordova = () => typeof window.cordova !== 'undefined' && typeof window.resolveLocalFileSystemURL === 'function';
+        const isNativeCapacitor = () => typeof window.Capacitor !== 'undefined' && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return structuredClone(DEFAULT_STATE);
+                return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+            } catch (e) {
+                console.error('Failed to load state:', e);
+                return structuredClone(DEFAULT_STATE);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error('Failed to save state:', e);
+            }
+        }
+
+        // ============================================================
+        // UI Helpers
+        // ============================================================
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('hidden');
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2600);
+        }
+
+        function addLog(msg) {
+            const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            state.logs.unshift({ time, msg });
+            if (state.logs.length > 50) state.logs.pop();
+            saveState();
+            renderLogs();
+        }
+
+        function formatAgeLabel(val, unit) {
+            if (unit === 'days') return `${val} дн.`;
+            if (unit === 'hours') return `${val} ч.`;
+            return `${val} мин.`;
+        }
+
+        function getThresholdMs() {
+            const val = Math.max(1, parseInt(state.ageValue, 10) || 1);
+            if (state.ageUnit === 'days') return val * 24 * 60 * 60 * 1000;
+            if (state.ageUnit === 'hours') return val * 60 * 60 * 1000;
+            return val * 60 * 1000;
+        }
+
+        function applyTheme() {
+            if (state.theme === 'dark') {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        }
+
+        // ============================================================
+        // Render Functions
+        // ============================================================
+        function renderAll() {
+            applyTheme();
+
+            // Environment badge
+            const badge = document.getElementById('envBadge');
+            if (isNativeCordova()) badge.textContent = 'Android (Cordova FS)';
+            else if (isNativeCapacitor()) badge.textContent = 'Android (Capacitor FS)';
+            else badge.textContent = 'Режим предпросмотра (браузер)';
+
+            // Retention inputs
+            document.getElementById('ageValue').value = state.ageValue;
+            document.getElementById('ageUnit').value = state.ageUnit;
+            document.getElementById('ageLabel').textContent = formatAgeLabel(state.ageValue, state.ageUnit);
+            document.getElementById('autoCleanToggle').checked = state.autoClean;
+
+            renderFolders();
+            renderSummary();
+            renderLogs();
+        }
+
+        function renderSummary() {
+            const activeFolders = state.folders.filter(f => f.enabled);
+            const totalFiles = activeFolders.reduce((sum, f) => sum + (f.oldFilesCount || 0), 0);
+            const totalSize = activeFolders.reduce((sum, f) => sum + (f.oldSizeMb || 0), 0);
+
+            document.getElementById('totalSizeDisplay').textContent = `${totalSize.toFixed(1)} МБ`;
+            document.getElementById('totalFilesDisplay').textContent = `${totalFiles} устаревших файлов`;
+            document.getElementById('cleanNowBtn').disabled = totalFiles === 0;
+        }
+
+        function renderFolders() {
+            const container = document.getElementById('foldersList');
+            container.innerHTML = '';
+
+            if (state.folders.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 text-center border border-dashed border-slate-300 dark:border-slate-700">
+                        <i class="ph ph-folder-dashed text-3xl text-slate-400"></i>
+                        <p class="text-xs text-slate-500 mt-1">Список папок пуст. Нажмите «Добавить».</p>
+                    </div>
+                `;
+                return;
+            }
+
+            state.folders.forEach(folder => {
+                const card = document.createElement('div');
+                card.className = 'bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3 transition';
+                card.innerHTML = `
+                    <label class="flex items-center cursor-pointer shrink-0">
+                        <input type="checkbox" ${folder.enabled ? 'checked' : ''} data-id="${folder.id}" class="folder-toggle w-5 h-5 rounded-md accent-primary-600">
+                    </label>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-semibold truncate">${folder.name}</p>
+                        <p class="text-[11px] text-slate-400 truncate font-mono">${folder.path}</p>
+                        <p class="text-[11px] text-primary-600 dark:text-primary-400 font-medium mt-0.5">
+                            ${folder.oldFilesCount || 0} ф. • ${(folder.oldSizeMb || 0).toFixed(1)} МБ
+                        </p>
+                    </div>
+                    <button data-id="${folder.id}" class="delete-folder-btn p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition" aria-label="Удалить папку">
+                        <i class="ph ph-trash text-lg"></i>
+                    </button>
+                `;
+                container.appendChild(card);
+            });
+
+            // Bind toggle & delete events
+            container.querySelectorAll('.folder-toggle').forEach(chk => {
+                chk.addEventListener('change', (e) => {
+                    const id = e.target.dataset.id;
+                    const folder = state.folders.find(f => f.id === id);
+                    if (folder) {
+                        folder.enabled = e.target.checked;
+                        saveState();
+                        renderSummary();
+                    }
+                });
+            });
+
+            container.querySelectorAll('.delete-folder-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const id = e.currentTarget.dataset.id;
+                    state.folders = state.folders.filter(f => f.id !== id);
+                    saveState();
+                    renderFolders();
+                    renderSummary();
+                    addLog('Папка удалена из списка');
+                });
+            });
+        }
+
+        function renderLogs() {
+            const container = document.getElementById('logContainer');
+            if (state.logs.length === 0) {
+                container.innerHTML = '<p class="text-slate-400 italic">Журнал пуст</p>';
+                return;
+            }
+            container.innerHTML = state.logs.map(l => `
+                <div class="flex gap-2">
+                    <span class="text-slate-400 shrink-0">[${l.time}]</span>
+                    <span class="break-words">${l.msg}</span>
+                </div>
+            `).join('');
+        }
+
+        // ============================================================
+        // File Scanning & Deletion Logic (Cordova / Mock)
+        // ============================================================
+        async function scanFolderNative(folderPath, thresholdMs) {
+            return new Promise((resolve) => {
+                if (!isNativeCordova()) {
+                    // Mock scan for browser preview
+                    const mockCount = Math.floor(Math.random() * 15) + 1;
+                    const mockSize = +(Math.random() * 120 + 2).toFixed(1);
+                    setTimeout(() => resolve({ count: mockCount, sizeMb: mockSize, entries: [] }), 250);
+                    return;
+                }
+
+                // Real Android Cordova File Plugin scan
+                const now = Date.now();
+                const fullUri = folderPath.startsWith('file://') ? folderPath : `file://${folderPath}`;
+                window.resolveLocalFileSystemURL(fullUri, (dirEntry) => {
+                    const reader = dirEntry.createReader();
+                    reader.readEntries(async (entries) => {
+                        let count = 0;
+                        let totalBytes = 0;
+                        const oldEntries = [];
+
+                        for (const entry of entries) {
+                            if (entry.isFile) {
+                                await new Promise((res) => {
+                                    entry.file((file) => {
+                                        if (now - file.lastModifiedDate > thresholdMs) {
+                                            count++;
+                                            totalBytes += file.size || 0;
+                                            oldEntries.push(entry);
+                                        }
+                                        res();
+                                    }, () => res());
+                                });
+                            }
+                        }
+                        resolve({ count, sizeMb: totalBytes / (1024 * 1024), entries: oldEntries });
+                    }, () => resolve({ count: 0, sizeMb: 0, entries: [] }));
+                }, () => resolve({ count: 0, sizeMb: 0, entries: [] }));
+            });
+        }
+
+        async function runScan() {
+            const icon = document.getElementById('scanIcon');
+            icon.classList.add('animate-spin');
+            const thresholdMs = getThresholdMs();
+
+            try {
+                for (const folder of state.folders) {
+                    if (!folder.enabled) continue;
+                    const res = await scanFolderNative(folder.path, thresholdMs);
+                    folder.oldFilesCount = res.count;
+                    folder.oldSizeMb = res.sizeMb;
+                }
+                saveState();
+                renderFolders();
+                renderSummary();
+                addLog('Сканирование завершено');
+                showToast('Сканирование завершено');
+            } catch (err) {
+                addLog(`Ошибка сканирования: ${err.message}`);
+            } finally {
+                icon.classList.remove('animate-spin');
+            }
+        }
+
+        async function executeCleanup() {
+            const thresholdMs = getThresholdMs();
+            let deletedFiles = 0;
+            let freedMb = 0;
+
+            for (const folder of state.folders) {
+                if (!folder.enabled) continue;
+
+                if (isNativeCordova()) {
+                    const res = await scanFolderNative(folder.path, thresholdMs);
+                    for (const entry of res.entries) {
+                        await new Promise((r) => entry.remove(() => r(), () => r()));
+                    }
+                    deletedFiles += res.count;
+                    freedMb += res.sizeMb;
+                } else {
+                    deletedFiles += folder.oldFilesCount || 0;
+                    freedMb += folder.oldSizeMb || 0;
+                }
+
+                folder.oldFilesCount = 0;
+                folder.oldSizeMb = 0;
+            }
+
+            saveState();
+            renderFolders();
+            renderSummary();
+            addLog(`Удалено ${deletedFiles} ф. (${freedMb.toFixed(1)} МБ)`);
+            showToast(`Освобождено ${freedMb.toFixed(1)} МБ`);
+        }
+
+        // ============================================================
+        // Event Listeners
+        // ============================================================
+        document.getElementById('themeToggle').addEventListener('click', () => {
+            state.theme = state.theme === 'dark' ? 'light' : 'dark';
+            saveState();
+            applyTheme();
+        });
+
+        document.getElementById('ageValue').addEventListener('change', (e) => {
+            state.ageValue = Math.max(1, parseInt(e.target.value, 10) || 1);
+            saveState();
+            document.getElementById('ageLabel').textContent = formatAgeLabel(state.ageValue, state.ageUnit);
+        });
+
+        document.getElementById('ageUnit').addEventListener('change', (e) => {
+            state.ageUnit = e.target.value;
+            saveState();
+            document.getElementById('ageLabel').textContent = formatAgeLabel(state.ageValue, state.ageUnit);
+        });
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.ageValue = parseInt(btn.dataset.val, 10);
+                state.ageUnit = btn.dataset.unit;
+                saveState();
+                renderAll();
+                runScan();
+            });
+        });
+
+        document.getElementById('autoCleanToggle').addEventListener('change', (e) => {
+            state.autoClean = e.target.checked;
+            saveState();
+            showToast(state.autoClean ? 'Автоочистка включена' : 'Автоочистка выключена');
+        });
+
+        document.getElementById('scanBtn').addEventListener('click', runScan);
+        document.getElementById('clearLogBtn').addEventListener('click', () => {
+            state.logs = [];
+            saveState();
+            renderLogs();
+        });
+
+        // Add Folder Modal
+        const addFolderModal = document.getElementById('addFolderModal');
+        document.getElementById('addFolderBtn').addEventListener('click', () => {
+            document.getElementById('newFolderPath').value = '';
+            document.getElementById('newFolderName').value = '';
+            addFolderModal.classList.remove('hidden');
+            addFolderModal.classList.add('flex');
+        });
+
+        document.getElementById('closeFolderModal').addEventListener('click', () => {
+            addFolderModal.classList.add('hidden');
+            addFolderModal.classList.remove('flex');
+        });
+
+        document.querySelectorAll('.quick-path').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('newFolderPath').value = btn.dataset.path;
+                document.getElementById('newFolderName').value = btn.dataset.name;
+            });
+        });
+
+        document.getElementById('nativePickBtn').addEventListener('click', () => {
+            showToast('В Android-сборке подключите плагин выбора папок (SAF)');
+        });
+
+        document.getElementById('saveFolderBtn').addEventListener('click', () => {
+            const path = document.getElementById('newFolderPath').value.trim();
+            let name = document.getElementById('newFolderName').value.trim();
+            if (!path) {
+                showToast('Укажите путь к папке');
+                return;
+            }
+            if (!name) {
+                const parts = path.split('/').filter(Boolean);
+                name = parts[parts.length - 1] || 'Папка';
+            }
+            state.folders.push({
+                id: 'f_' + Date.now(),
+                name,
+                path,
+                enabled: true,
+                oldFilesCount: 0,
+                oldSizeMb: 0
+            });
+            saveState();
+            addFolderModal.classList.add('hidden');
+            addFolderModal.classList.remove('flex');
+            renderFolders();
+            addLog(`Добавлена папка: ${name}`);
+            runScan();
+        });
+
+        // Confirm Cleanup Modal
+        const confirmModal = document.getElementById('confirmModal');
+        document.getElementById('cleanNowBtn').addEventListener('click', () => {
+            const active = state.folders.filter(f => f.enabled);
+            const totalFiles = active.reduce((s, f) => s + (f.oldFilesCount || 0), 0);
+            const totalSize = active.reduce((s, f) => s + (f.oldSizeMb || 0), 0);
+            document.getElementById('confirmText').textContent =
+                `Будет удалено ${totalFiles} файлов (${totalSize.toFixed(1)} МБ) старше ${formatAgeLabel(state.ageValue, state.ageUnit)}.`;
+            confirmModal.classList.remove('hidden');
+            confirmModal.classList.add('flex');
+        });
+
+        document.getElementById('cancelCleanBtn').addEventListener('click', () => {
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+        });
+
+        document.getElementById('confirmCleanBtn').addEventListener('click', () => {
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+            executeCleanup();
+        });
+
+        // Cordova / App Ready Init
+        document.addEventListener('deviceready', () => {
+            addLog('Android FileSystem подключена');
+            renderAll();
+            if (state.autoClean) executeCleanup();
+        }, false);
+
+        window.addEventListener('load', () => {
+            renderAll();
+        });
+    </script>
+</body>
+</html>
